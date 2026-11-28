@@ -63,12 +63,26 @@ jobs:
             echo "No matching private key files found."
           fi
 
-  deploy:
-    name: Deployment Preparation
+  docker-build:
+    name: Build Docker Image
     needs: [validate, security]
     runs-on: ubuntu-latest
 
     steps:
-      - name: Deployment ready
-        run: echo "All checks passed. Ready for deployment!"
+      - name: Checkout source code
+        uses: actions/checkout@v4
 
+      - name: Build Docker image
+        run: docker build -t devops-learning-portal:v1 .
+
+      - name: Verify Docker image
+        run: docker images
+
+  deploy:
+    name: Deployment Preparation
+    needs: [validate, security, docker-build]
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Deployment ready
+        run: echo "All checks passed. Docker image built successfully. Ready for deployment!"
