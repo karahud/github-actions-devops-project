@@ -1,4 +1,3 @@
-
 name: DevOps Multi-Job CI Pipeline
 
 on:
@@ -29,7 +28,9 @@ jobs:
         run: |
           grep -q "Welcome to My DevOps Portal!" website/index.html
           echo "Website validation successful!"
+
       - name: Verify GitHub Secret
+        if: github.event_name != 'pull_request'
         env:
           DEMO_SECRET: ${{ secrets.DEMO_SECRET }}
         run: |
@@ -64,25 +65,46 @@ jobs:
           fi
 
   docker-build:
-    name: Build Docker Image
+    name: Build and Push Docker Image
     needs: [validate, security]
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout source code
         uses: actions/checkout@v4
 
-      - name: Build Docker image
-        run: docker build -t devops-learning-portal:v1 .
+      - name: Login to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      - name: Verify Docker image
-        run: docker images
+      - name: Build Docker image
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+        run: |
+          docker build \
+            -t "$DOCKERHUB_USERNAME/devops-learning-portal:v1" \
+            -t "$DOCKERHUB_USERNAME/devops-learning-portal:latest" .
+
+      - name: Push Docker image
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+        run: |
+          docker push "$DOCKERHUB_USERNAME/devops-learning-portal:v1"
+          docker push "$DOCKERHUB_USERNAME/devops-learning-portal:latest"
 
   deploy:
     name: Deployment Preparation
     needs: [validate, security, docker-build]
+    if: |
+      always() &&
+      needs.validate.result == 'success' &&
+      needs.security.result == 'success' &&
+      (needs.docker-build.result == 'success' || needs.docker-build.result == 'skipped')
     runs-on: ubuntu-latest
 
     steps:
       - name: Deployment ready
-        run: echo "All checks passed. Docker image built successfully. Ready for deployment!"
+        run: echo "All checks passed. Docker image publishing completed or was skipped. Ready for deployment!"
